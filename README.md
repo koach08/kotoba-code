@@ -1,34 +1,178 @@
-# kotoba-code
+# Kotoba Code / ことばコード
 
-This is an [eve](https://eve.dev) agent bootstrapped with [`eve init`](https://eve.dev/docs/reference/cli#eve-init).
+日本語で相談し、コードを読んで、確認しながら編集するCLI。
+OpenAI・Claude・Gemini・Grokと、日本発のPLaMo・LLM-jpを同じ操作で選べます。
 
-## Getting started
+**v0.1.0 alpha — 外部APIの実接続・実モデルによる編集品質は未検証です。**
+APIキーを用意する前でも、オフラインデモと自動テストを実行できます。
+既存のコーディングエージェントと同等の性能を保証するものではありません。
 
-First, run the development server:
+## 最初に試す
 
-```bash
-eve dev
+Node.js **24以上**とGitが必要です。通常のCLIに実行時のnpm依存はありません。
+
+```sh
+git clone https://github.com/koach08/kotoba-code.git
+cd kotoba-code
+npm start -- --help
+npm start -- --models
+npm start -- --demo
+npm test
 ```
 
-The development TUI opens an interactive session where you can send messages to your agent.
+デモは決まった応答で**実際のファイル一覧ツール**を呼びます。AIの推論ではなく、外部送信もありません。
 
-Start by editing `agent/instructions.md` to define the agent's identity, purpose, tone, and response guidelines. Configure its model and runtime behavior in `agent/agent.ts`.
-
-Add capabilities under `agent/`, including tools, connections, channels, skills, subagents, and schedules. eve reloads your changes as you work.
-
-## Learn more
-
-To learn more about eve, explore these resources:
-
-- [eve documentation](https://eve.dev/docs) — learn about eve's features and authoring APIs.
-- [eve on GitHub](https://github.com/vercel/eve) — view the source and contribute.
-
-## Deploy on Vercel
-
-Deploy your agent to [Vercel](https://vercel.com) from the project root:
-
-```bash
-eve deploy
+```text
+Kotoba Code | オフラインデモ | 決まった応答
+送信先: 外部送信なし
+デモ: 外部APIを使わず、実際のファイル一覧ツールを呼び出します。
+  → list_files
+デモ完了。ファイル一覧を取得しました。
 ```
 
-`eve deploy` links a Vercel project if needed and deploys the agent to production. See the [eve deployment documentation](https://eve.dev/docs/guides/deployment/vercel) for authentication, environment variables, and deployment options.
+別のプロジェクトで使う場合:
+
+```sh
+npm start -- --provider claude --cwd ../your-project
+```
+
+コマンドとしてインストールする場合（npmレジストリには未公開）:
+
+```sh
+npm install -g github:koach08/kotoba-code
+kotoba-code --help
+```
+
+## APIキーを設定する
+
+利用したい会社のキーだけを設定します。各社のAPI利用料金がかかります。
+ChatGPT、Claude等のチャット契約が、そのままAPI料金を含むとは限りません。
+
+```sh
+cp .env.example .env.local
+```
+
+`.env.local`を手元のエディタで編集し、利用するキーを入れてください。
+`npm start`はこのファイルを読み込みます。`.env.local`はGit対象外です。
+**キーをチャット、Issue、コミットに貼らないでください。**
+グローバルの`kotoba-code`はenvファイルを自動読込しません。起動元の環境変数を使います。
+
+| 選択名 | 開発元 | キー環境変数 | 初版の機能 |
+| --- | --- | --- | --- |
+| `openai` | OpenAI / 米国 | `OPENAI_API_KEY` | チャット・ファイル操作・任意の確認付きシェル |
+| `claude` | Anthropic / 米国 | `ANTHROPIC_API_KEY` | 同上 |
+| `google` | Google / 米国 | `GEMINI_API_KEY` | 同上 |
+| `grok` | xAI / 米国 | `XAI_API_KEY` | 同上 |
+| `plamo` | Preferred Networks / 日本 | `PLAMO_API_KEY` | チャット専用 |
+| `llm-jp` | NII / 日本 | 不要 | ローカルサーバー経由のチャット専用 |
+
+```sh
+npm start -- --provider openai
+npm start -- --provider claude
+npm start -- --provider google
+npm start -- --provider grok
+npm start -- --provider plamo
+```
+
+提供元ごとの既定モデルと接続先は`--models`で確認できます。モデルIDや利用権限は変わるため、必要なら`--model`か`.env.example`に記載したモデル環境変数で指定してください。同じ提供元のモデル名に限定します。
+モデルが使えなければエラーで止まり、別の会社やモデルへの自動切り替えはしません。
+
+## 操作
+
+```text
+ことば > READMEを読んで、説明が足りないところを教えて
+ことば > src/index.jsを読んで、挨拶の表示だけ日本語に変えて
+ことば > /model claude
+ことば > /model google gemini-4-hydrogen
+ことば > /status
+ことば > /clear
+ことば > /quit
+```
+
+- `/models`: 提供元・接続先・既定モデルを一覧表示。
+- `/model <提供元> [モデルID]`: 切り替え。同じ提供元でも以前の会話を破棄します。
+- `/status`: 選択中のモデルと送信先、作業先を表示。
+- `/clear`: 会話履歴をメモリから破棄。
+- `--chat`: ツールを使わないチャット。
+- `--prompt '依頼'`: 1回実行して終了。非対話実行では編集・コマンドの承認はできません。
+
+ファイルの変更前後を表示し、**`yes`と入力したときだけ**保存します。
+ファイルの読み取り・一覧取得は確認なしで実行され、読み取った内容は選択したAPIに送られます。
+ツールは既存の親ディレクトリ内のUTF-8ファイルを扱います。フォルダ作成・削除・画像処理には対応していません。
+
+シェルは既定で無効です。必要な場合のみ次のように有効にします。
+
+```sh
+npm start -- --provider openai --cwd ../your-project --allow-shell
+```
+
+各コマンドで内容を確認します。承認したコマンドは、ファイルツールのパス制限に関係なく、ログイン中のユーザー権限で実行されます。
+**OSのサンドボックスではありません。** 実行時にはAPIキーなどを環境から引き継がないようにしていますが、承認したプログラムはPC内のファイルやネットワークにアクセスできます。
+重要なデータを扱う際は、隔離した開発環境で使ってください。
+
+## 日本発モデルと中国製モデルの扱い
+
+初期カタログは上記6種類です。Qwen、DeepSeek、GLM、Kimi等への接続や、自動フォールバックは実装していません。
+「国内企業が提供している」ことと「基盤モデルから日本で開発した」ことを分け、初版の日本発モデルにはPLaMoとLLM-jpを採用しました。
+PLaMoは[公式のAPI導入資料](https://docs.dev.plamo.preferredai.jp/en/getting-started)で独自のゼロからの開発と説明されています。
+LLM-jp-4は[NIIの公式発表](https://www.nii.ac.jp/en/news/release/2026/0403.html)でゼロからの学習が説明されています。
+
+これはモデルの出自を独立監査したという意味ではありません。モデル開発元の国、学習データの構成、API処理先、データ保管場所は別の項目です。
+クラウド利用時の国内処理・国内保管は保証しません。ローカルサーバーの中身もCLIから証明できません。
+
+### LLM-jpをローカルで使う
+
+CLI自体はモデルのダウンロードや推論サーバー起動を行いません。
+モデルのライセンスと必要なメモリを確認し、[公式モデルカード](https://huggingface.co/llm-jp/llm-jp-4-8b-thinking)に従って準備してください。
+OpenAI互換の`/v1/chat/completions`を持つ推論サーバー（vLLM等）を別途起動し、モデル名を合わせます。
+例えば、対応したvLLM環境では次の形です。CLIとの実機接続・このモデルの推論環境は未検証です。
+
+```sh
+vllm serve llm-jp/llm-jp-4-8b-thinking --host 127.0.0.1 --port 8080
+```
+
+`.env.local`で必要に応じて接続先を設定します。
+
+```dotenv
+LLM_JP_BASE_URL=http://127.0.0.1:8080/v1
+LLM_JP_MODEL=llm-jp/llm-jp-4-8b-thinking
+```
+
+```sh
+npm start -- --provider llm-jp
+```
+
+接続先はlocalhostだけを許可します。モデル名は`llm-jp/llm-jp-`で始まるものに限定していますが、その名で提供する実際の重みは利用者が確認してください。
+PLaMoとLLM-jpの自律的なコード編集は、ツール呼び出し互換性・品質を確認するまで有効にしません。
+
+## データの扱いと制限
+
+- CLI独自の解析・テレメトリー送信はありません。クラウド選択時のモデル通信は発生します。
+- 会話はプロセス内のメモリに保持し、CLIから会話ログをファイル保存しません。端末やAPI提供元のログ管理は別です。
+- OpenAIとGrokのResponses APIには`store: false`を指定します。これは提供元のすべての保持を禁止する設定ではありません。
+- クラウドの接続URLは固定し、リダイレクトを拒否します。任意の中継APIへの変更機能はありません。
+- ファイルツールは作業先外、シンボリックリンク、ハードリンク経由の読み取り、`.env`や鍵等の代表的な機密ファイルを拒否します。任意のファイルに含まれる秘密情報まで自動判別するものではありません。
+- 外部プロセスによる同時変更に対する完全な隔離はありません。ファイル操作中に別のプロセスでディレクトリ構造を変えないでください。
+- 1ファイル128KB、1ターン12回のモデル呼び出し、会話240,000文字を上限とします。上限に達したら`/clear`で分割してください。
+- コマンド実行は30秒・出力32,000文字で制限します。
+- ストリーミング、履歴再開、複数エージェント、MCP、音声入力、バックグラウンド実行は未対応です。
+
+## 開発・検証
+
+```sh
+npm test
+npm run check
+```
+
+テストでは6種類のAPI形式・認証ヘッダー・ツール結果の往復を**模擬応答**で確認します。
+ローカルの模擬HTTPサーバーへCLIから通信するテストも含みます。
+また実際の一時ファイルで読み書き、承認拒否、競合変更、アクセス制限、シェルの有効化を確認します。
+APIキーを使った外部接続、実モデルのコーディング性能、ローカルモデルの推論は未確認です。
+CIはmacOS・Linux・WindowsでNode.js 24/26を使い、キーなしのテストを行います。
+
+本体は`src/`の独立したCLIです。初期プロジェクト作成にはeveを利用し、`agent/`には開発者向けの[実験用eve設定](docs/eve.md)も残しています。通常のCLIにeveは必要ありません。
+
+## ライセンス
+
+このリポジトリのコードはMIT。接続先APIと各モデルの利用条件・ライセンスはそれぞれ別です。
+Jouzu / Shisa AIとは関係のない独立プロジェクトです。
